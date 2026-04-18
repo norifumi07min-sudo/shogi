@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>将棋</title>
+<style>
+  /* ===== CSS変数 ===== */
+  :root {
+    --bg:        #1a1208;
+    --panel:     #2a1e0e;
+    --board-bg:  #d4a84b;
+    --board-line:#7a5c2a;
+    --cell-hover:#fff3;
+    --cell-sel:  #ffe06688;
+    --cell-move: #6cf06c55;
+    --cell-atk:  #f06c6c66;
+    --piece-p:   #fdf0d0;   /* 先手(下=プレイヤー) */
+    --piece-e:   #e8d4b0;   /* 後手(上=AI) */
+    --piece-border: #5a3e1a;
+    --piece-promo:  #c02020;
+    --text-main: #f0dea0;
+    --text-sub:  #a08040;
+    --accent:    #e8a020;
+    --gold:      #f0c040;
+    --btn:       #3a2810;
+    --btn-hover: #5a4020;
+    --shadow:    #0008;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; touch-action: manipulation; }
+
+  body {
+    background: var(--bg);
+    color: var(--text-main);
+    font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'MS Mincho', serif;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+  }
+
+  /* ===== ヘッダー ===== */
+  #header {
+    width: 100%;
+    text-align: center;
+    padding: 6px 0 4px;
+    background: var(--panel);
+    border-bottom: 2px solid var(--accent);
+    position: relative;
+  }
+  #header h1 {
+    font-size: 5vw;
+    letter-spacing: .3em;
+    color: var(--gold);
+    text-shadow: 0 0 8px #f0c04088;
+  }
+  /* status-bar・thinkingは同じ行に重ねて高さ固定 */
+  #status-row {
+    position: relative;
+    height: 1.6em;
+    font-size: 3.5vw;
+  }
+  #status-bar, #thinking {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+  }
+  #status-bar { color: var(--text-sub); }
+
+  /* ===== メインレイアウト ===== */
+  #game-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    padding: 4px 2px;
+    gap: 4px;
+  }
+
+  /* ===== 駒台 ===== */
+  .komadai {
+    width: 96vw;
+    max-width: 400px;
+    background: var(--panel);
+    border: 1px solid var(--board-line);
+    border-radius: 6px;
+    padding: 4px 6px;
+    min-height: 44px;
+  }
+  .komadai-label {
+    font-size: 2.8vw;
+    color: var(--text-sub);
+    margin-bottom: 2px;
+  }
+  .komadai-pieces {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .hand-piece {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: var(--piece-p);
+    border: 1.5px solid var(--piece-border);
+    border-radius: 4px;
+    padding: 2px 5px;
+    cursor: pointer;
+    font-size: 3.5vw;
+    line-height: 1.2;
+    min-width: 8vw;
+    color: #2a1400;
+    box-shadow: 0 1px 3px var(--shadow);
+    user-select: none;
+    transition: background .15s, transform .1s;
+  }
+  .hand-piece.ai-piece {
+    background: var(--piece-e);
+    transform: rotate(180deg);
+  }
+  .hand-piece.selected {
+    background: #ffe066;
+    border-color: #e08000;
+    transform: scale(1.1);
+  }
+  .hand-piece .cnt {
+    font-size: 2.5vw;
+    color: #7a4000;
+  }
+
+  /* ===== 将棋盤 ===== */
+  #board-container {
+    position: relative;
+    width: 96vw;
+    max-width: 400px;
+  }
+  /* 段・筋ラベル */
+  .board-labels {
+    display: grid;
+    grid-template-columns: repeat(9,1fr);
+    width: 100%;
+    padding: 0 2px;
+  }
+  .col-label {
+    text-align: center;
+    font-size: 2.5vw;
+    color: var(--text-sub);
+  }
+  #board-wrapper {
+    display: flex;
+    align-items: stretch;
+  }
+  .row-labels {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+  }
+  .row-label {
+    font-size: 2.3vw;
+    color: var(--text-sub);
+    padding: 0 2px;
+    line-height: 1;
+  }
+  #board {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    grid-template-rows: repeat(9, 1fr);
+    background: var(--board-bg);
+    border: 2px solid var(--board-line);
+    flex: 1;
+    aspect-ratio: 1 / 1;
+  }
+
+  /* ===== マス ===== */
+  .cell {
+    border: 1px solid var(--board-line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    transition: background .1s;
+  }
+  .cell:hover { background: var(--cell-hover); }
+  .cell.selected { background: var(--cell-sel); }
+  .cell.movable  { background: var(--cell-move); }
+  .cell.movable::after {
+    content: '';
+    position: absolute;
+    width: 30%;
+    height: 30%;
+    border-radius: 50%;
+    background: #2a8;
+    opacity: .5;
+    pointer-events: none;
+  }
+  .cell.attackable { background: var(--cell-atk); }
+  .cell.attackable::after {
+    content: '';
+    position: absolute;
+    width: 30%;
+    height: 30%;
+    border-radius: 50%;
+    background: #e44;
+    opacity: .5;
+    pointer-events: none;
+  }
+
+  /* ===== 直前手ハイライト ===== */
+  .cell.last-from {
+    background: #b8860b44;
+    box-shadow: inset 0 0 0 2px #b8860b88;
+  }
+  .cell.last-to {
+    background: #daa52066;
+    box-shadow: inset 0 0 0 2px #daa520cc;
+  }
+
+  /* ===== 棋譜表示 ===== */
+  #last-move-bar {
+    font-size: 3.2vw;
+    color: var(--accent);
+    min-height: 1.3em;
+    letter-spacing: .05em;
+  }
+
+  /* ===== 駒 ===== */
+  .piece {
+    width: 88%;
+    height: 88%;
+    background: var(--piece-p);
+    border: 1.5px solid var(--piece-border);
+    border-radius: 3px 3px 8px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: calc(1.5vw + 5px);
+    font-weight: bold;
+    color: #2a1400;
+    cursor: pointer;
+    user-select: none;
+    box-shadow: 0 1px 2px var(--shadow);
+    clip-path: polygon(15% 0%, 85% 0%, 100% 30%, 100% 100%, 0% 100%, 0% 30%);
+    line-height: 1;
+    pointer-events: none; /* クリックはcellで処理 */
+  }
+  .piece.promoted { color: var(--piece-promo); }
+  .piece.enemy {
+    background: var(--piece-e);
+    transform: rotate(180deg);
+  }
+  .piece .piece-sub {
+    font-size: .55em;
+    color: var(--piece-promo);
+    line-height: 1;
+  }
+
+  /* ===== ボタン類 ===== */
+  #btn-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .game-btn {
+    background: var(--btn);
+    border: 1px solid var(--accent);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 3.5vw;
+    padding: 6px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background .15s;
+    letter-spacing: .1em;
+  }
+  .game-btn:hover { background: var(--btn-hover); }
+
+  /* ===== モーダル ===== */
+  #modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #0009;
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+  }
+  #modal-overlay.active { display: flex; }
+  #modal-box {
+    background: var(--panel);
+    border: 2px solid var(--accent);
+    border-radius: 10px;
+    padding: 20px 28px;
+    text-align: center;
+    max-width: 80vw;
+  }
+  #modal-box h2 { color: var(--gold); font-size: 5vw; margin-bottom: 10px; }
+  #modal-box p  { color: var(--text-main); font-size: 3.5vw; margin-bottom: 14px; }
+  #modal-box .modal-btns { display: flex; gap: 10px; justify-content: center; }
+
+  /* 成り選択モーダル */
+  #promo-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #0009;
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+  }
+  #promo-modal.active { display: flex; }
+  #promo-box {
+    background: var(--panel);
+    border: 2px solid var(--accent);
+    border-radius: 10px;
+    padding: 16px 24px;
+    text-align: center;
+  }
+  #promo-box h3 { color: var(--gold); font-size: 4.5vw; margin-bottom: 12px; }
+  #promo-box .promo-btns { display: flex; gap: 12px; justify-content: center; }
+  #promo-box .promo-btn {
+    background: var(--piece-p);
+    border: 2px solid var(--piece-border);
+    border-radius: 6px;
+    padding: 10px 18px;
+    font-family: inherit;
+    font-size: 5vw;
+    font-weight: bold;
+    cursor: pointer;
+    color: #2a1400;
+    transition: transform .1s;
+  }
+  #promo-box .promo-btn:first-child { color: var(--piece-promo); }
+  #promo-box .promo-btn:hover { transform: scale(1.08); }
+
+  /* ===== AI思考表示 ===== */
+  #thinking {
+    color: var(--accent);
+    font-size: 3.5vw;
+    opacity: 0;
+    pointer-events: none;
+    animation: blink .7s step-end infinite;
+  }
+  #thinking.visible { opacity: 1; }
+  #status-bar.hidden { opacity: 0; pointer-events: none; }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+
+<!-- ヘッダー -->
+<div id="header">
+  <h1>将　棋</h1>
+  <div id="status-row">
+    <div id="status-bar">先手の番です</div>
+    <div id="thinking">AI思考中…</div>
+  </div>
+  <div id="last-move-bar"></div>
+</div>
+
+<!-- メインゲーム領域 -->
+<div id="game-wrap">
+
+  <!-- AI駒台（上） -->
+  <div class="komadai" id="komadai-ai">
+    <div class="komadai-label">▲ 後手（AI）持ち駒</div>
+    <div class="komadai-pieces" id="hand-ai"></div>
+  </div>
+
+  <!-- 将棋盤 -->
+  <div id="board-container">
+    <div class="board-labels" id="col-labels"></div>
+    <div id="board-wrapper">
+      <div class="row-labels" id="row-labels"></div>
+      <div id="board"></div>
+    </div>
+  </div>
+
+  <!-- プレイヤー駒台（下） -->
+  <div class="komadai" id="komadai-player">
+    <div class="komadai-label">▽ 先手（あなた）持ち駒</div>
+    <div class="komadai-pieces" id="hand-player"></div>
+  </div>
+
+  <!-- ボタン -->
+  <div id="btn-row">
+    <button class="game-btn" id="btn-reset">最初から</button>
+    <button class="game-btn" id="btn-resign">投了</button>
+  </div>
+</div>
+
+<!-- 勝敗モーダル -->
+<div id="modal-overlay">
+  <div id="modal-box">
+    <h2 id="modal-title">ゲーム終了</h2>
+    <p id="modal-msg"></p>
+    <div class="modal-btns">
+      <button class="game-btn" id="modal-reset">もう一度</button>
+    </div>
+  </div>
+</div>
+
+<!-- 成り選択モーダル -->
+<div id="promo-modal">
+  <div id="promo-box">
+    <h3>成りますか？</h3>
+    <div class="promo-btns">
+      <button class="promo-btn" id="btn-promote">成る</button>
+      <button class="promo-btn" id="btn-nopromote">成らない</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========================================================
+//  定数・データ定義
+// ========================================================
+const PLAYER = 1;
+const AI     = -1;
+
+// 駒の種類
+const PIECE = {
+  NONE:0,
+  FU:1, KY:2, KE:3, GI:4, KI:5, KA:6, HI:7, OU:8,
+  TO:11, NY:12, NK:13, NG:14,          NK2:13,
+  UM:16, RY:17
+};
+
+// 成り対応
+const PROMOTE_MAP = { 1:11, 2:12, 3:13, 4:14, 6:16, 7:17 };
+const UNPROMOTE_MAP = { 11:1, 12:2, 13:3, 14:4, 16:6, 17:7 };
+const CAN_PROMOTE = new Set([1,2,3,4,6,7]);
+const MUST_PROMOTE = { // {種類: 禁止段(1-indexed、先手視点)}
+  1: [1],       // 歩：1段目
+  2: [1],       // 香：1段目
+  3: [1,2],     // 桂：1・2段目
+};
+
+// 駒名表示
+const PIECE_NAME = {
+  0:'',
+  1:'歩', 2:'香', 3:'桂', 4:'銀', 5:'金', 6:'角', 7:'飛', 8:'玉',
+  11:'と', 12:'杏', 13:'圭', 14:'全', 16:'馬', 17:'龍'
+};
+const PIECE_NAME_ALT = { 8:'王' }; // プレイヤーの玉は「王」
+
+// 持ち駒として打てる種類（成り前のみ）
+const HAND_TYPES = [7,6,5,4,3,2,1]; // 飛角金銀桂香歩
+
+// ========================================================
+//  盤面状態
+// ========================================================
+let board = []; // board[row][col] = {type, owner} / null
+let handPlayer = {}; // {pieceType: count}
+let handAI     = {};
+let currentTurn = PLAYER;
+let selected = null;   // {row,col} or {hand:true, type}
+let movableCells = []; // [{row,col}]
+let gameOver = false;
+let promoCallback = null;
+let lastMove = null; // {from:{row,col}|null, to:{row,col}, drop:bool, owner, pieceName, captured, promoted}
+
+// ========================================================
+//  初期配置
+// ========================================================
+function initBoard() {
+  board = Array.from({length:9}, ()=>Array(9).fill(null));
+  handPlayer = {};
+  handAI     = {};
+  currentTurn = PLAYER;
+  selected = null;
+  movableCells = [];
+  gameOver = false;
+  lastMove = null;
+
+  // 後手（AI）の初期配置 row=0が上
+  const aiBack = [
+    [PIECE.KY, PIECE.KE, PIECE.GI, PIECE.KI, PIECE.OU,
+     PIECE.KI, PIECE.GI, PIECE.KE, PIECE.KY]
+  ];
+  // row=0（9筋側左→1筋右 ※盤は col=0が右=9筋）
+  for (let c=0;c<9;c++) {
+    board[0][c] = {type: aiBack[0][c], owner: AI};
+  }
+  // row=1: 飛角
+  board[1][1] = {type: PIECE.HI, owner: AI};
+  board[1][7] = {type: PIECE.KA, owner: AI};
+  // row=2: 歩
+  for (let c=0;c<9;c++) board[2][c] = {type: PIECE.FU, owner: AI};
+
+  // 先手（Player）の初期配置
+  for (let c=0;c<9;c++) {
+    board[6][c] = {type: PIECE.FU, owner: PLAYER};
+  }
+  board[7][7] = {type: PIECE.HI, owner: PLAYER};
+  board[7][1] = {type: PIECE.KA, owner: PLAYER};
+  const playerBack = [PIECE.KY,PIECE.KE,PIECE.GI,PIECE.KI,PIECE.OU,
+                      PIECE.KI,PIECE.GI,PIECE.KE,PIECE.KY];
+  for (let c=0;c<9;c++) {
+    board[8][c] = {type: playerBack[c], owner: PLAYER};
+  }
+}
+
+// ========================================================
+//  描画
+// ========================================================
+function render() {
+  renderBoard();
+  renderHands();
+  updateStatus();
+}
+
+function renderBoard() {
+  const boardEl = document.getElementById('board');
+  boardEl.innerHTML = '';
+  for (let r=0;r<9;r++) {
+    for (let c=0;c<9;c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.row = r;
+      cell.dataset.col = c;
+
+      // ハイライト
+      if (selected && !selected.hand && selected.row===r && selected.col===c) {
+        cell.classList.add('selected');
+      }
+      // 直前手ハイライト（選択・移動可能表示より下レイヤー）
+      if (lastMove) {
+        if (lastMove.from && lastMove.from.row===r && lastMove.from.col===c) {
+          cell.classList.add('last-from');
+        }
+        if (lastMove.to.row===r && lastMove.to.col===c) {
+          cell.classList.add('last-to');
+        }
+      }
+      const isMovable = movableCells.some(m=>m.row===r&&m.col===c);
+      if (isMovable) {
+        if (board[r][c] && board[r][c].owner !== currentTurn) {
+          cell.classList.add('attackable');
+        } else {
+          cell.classList.add('movable');
+        }
+      }
+
+      // 駒描画
+      const p = board[r][c];
+      if (p) {
+        const pieceEl = document.createElement('div');
+        pieceEl.className = 'piece';
+        if (p.owner === AI) pieceEl.classList.add('enemy');
+        if (p.type >= 11) pieceEl.classList.add('promoted');
+
+        let name = PIECE_NAME[p.type] || '';
+        // プレイヤーの玉は王
+        if (p.type === PIECE.OU && p.owner === PLAYER) name = '王';
+
+        pieceEl.textContent = name;
+        cell.appendChild(pieceEl);
+      }
+
+      cell.addEventListener('click', onCellClick);
+      boardEl.appendChild(cell);
+    }
+  }
+}
+
+// 筋・段ラベル
+function initLabels() {
+  const colLabels = document.getElementById('col-labels');
+  colLabels.innerHTML = '';
+  // col=0 → 9筋、col=8 → 1筋
+  for (let c=0;c<9;c++) {
+    const d = document.createElement('div');
+    d.className = 'col-label';
+    d.textContent = (9-c);
+    colLabels.appendChild(d);
+  }
+  const rowLabels = document.getElementById('row-labels');
+  rowLabels.innerHTML = '';
+  const kanji = ['一','二','三','四','五','六','七','八','九'];
+  for (let r=0;r<9;r++) {
+    const d = document.createElement('div');
+    d.className = 'row-label';
+    d.textContent = kanji[r];
+    rowLabels.appendChild(d);
+  }
+}
+
+function renderHands() {
+  renderHandArea('hand-player', handPlayer, PLAYER);
+  renderHandArea('hand-ai',     handAI,     AI);
+}
+
+function renderHandArea(elId, hand, owner) {
+  const el = document.getElementById(elId);
+  el.innerHTML = '';
+  let hasAny = false;
+  for (const type of HAND_TYPES) {
+    const cnt = hand[type] || 0;
+    if (cnt === 0) continue;
+    hasAny = true;
+    const d = document.createElement('div');
+    d.className = 'hand-piece' + (owner===AI?' ai-piece':'');
+    d.dataset.type = type;
+    d.dataset.owner = owner;
+
+    // 選択状態
+    if (selected && selected.hand && selected.owner===owner && selected.type===type) {
+      d.classList.add('selected');
+    }
+    d.innerHTML = `<span>${PIECE_NAME[type]}</span><span class="cnt">${cnt}</span>`;
+    d.addEventListener('click', ()=>onHandClick(type, owner));
+    el.appendChild(d);
+  }
+  if (!hasAny) {
+    const d = document.createElement('div');
+    d.style.color = 'var(--text-sub)';
+    d.style.fontSize = '3vw';
+    d.textContent = 'なし';
+    el.appendChild(d);
+  }
+}
+
+function updateStatus() {
+  const s = document.getElementById('status-bar');
+  const t = document.getElementById('thinking');
+  const lm = document.getElementById('last-move-bar');
+
+  // 直前手の棋譜表示
+  if (lastMove) {
+    const COL = ['９','８','７','６','５','４','３','２','１'];
+    const ROW = ['一','二','三','四','五','六','七','八','九'];
+    const toStr = COL[lastMove.to.col] + ROW[lastMove.to.row];
+    const side  = lastMove.owner===PLAYER ? '▽先手' : '▲後手';
+    const drop  = lastMove.drop ? '打' : '';
+    const promo = lastMove.promoted ? '成' : '';
+    const cap   = lastMove.captured ? `（${lastMove.captured}取り）` : '';
+    lm.textContent = `${side}：${toStr} ${lastMove.pieceName}${promo}${drop}${cap}`;
+  } else {
+    lm.textContent = '';
+  }
+
+  if (gameOver) {
+    s.textContent = 'ゲーム終了';
+    s.classList.remove('hidden');
+    t.classList.remove('visible');
+    return;
+  }
+  if (currentTurn === AI) {
+    s.classList.add('hidden');
+    t.classList.add('visible');
+  } else {
+    s.textContent = '先手（あなた）の番です';
+    s.classList.remove('hidden');
+    t.classList.remove('visible');
+  }
+}
+
+// ========================================================
+//  クリックイベント
+// ========================================================
+function onCellClick(e) {
+  if (gameOver || currentTurn !== PLAYER) return;
+  const row = parseInt(e.currentTarget.dataset.row);
+  const col = parseInt(e.currentTarget.dataset.col);
+
+  // 持ち駒選択中 → 打つ
+  if (selected && selected.hand) {
+    const isMovable = movableCells.some(m=>m.row===row&&m.col===col);
+    if (isMovable) {
+      dropPiece(selected.type, row, col, PLAYER);
+      return;
+    }
+    clearSelection();
+    return;
+  }
+
+  // 移動先選択
+  if (selected && !selected.hand) {
+    const isMovable = movableCells.some(m=>m.row===row&&m.col===col);
+    if (isMovable) {
+      tryMove(selected.row, selected.col, row, col, PLAYER);
+      return;
+    }
+    // 自分の駒を再選択
+    if (board[row][col] && board[row][col].owner === PLAYER) {
+      selectCell(row, col);
+      return;
+    }
+    clearSelection();
+    return;
+  }
+
+  // 駒を選択
+  if (board[row][col] && board[row][col].owner === PLAYER) {
+    selectCell(row, col);
+  }
+}
+
+function onHandClick(type, owner) {
+  if (gameOver || currentTurn !== PLAYER || owner !== PLAYER) return;
+  // 選択状態トグル
+  if (selected && selected.hand && selected.type===type && selected.owner===owner) {
+    clearSelection();
+    return;
+  }
+  selected = {hand:true, type, owner};
+  movableCells = getDropCells(type, PLAYER);
+  render();
+}
+
+function selectCell(row, col) {
+  selected = {row, col};
+  movableCells = getLegalMoves(row, col, PLAYER);
+  render();
+}
+
+function clearSelection() {
+  selected = null;
+  movableCells = [];
+  render();
+}
+
+// ========================================================
+//  移動処理
+// ========================================================
+function tryMove(fr, fc, tr, tc, owner) {
+  const p = board[fr][fc];
+  if (!p) return;
+
+  // 直前手記録用
+  const pieceName = (p.type===PIECE.OU&&owner===PLAYER) ? '王' : (PIECE_NAME[p.type]||'');
+  const target = board[tr][tc];
+  const capturedName = target ? (PIECE_NAME[UNPROMOTE_MAP[target.type]||target.type]||'') : '';
+
+  // 相手の駒を取る
+  if (target && target.owner !== owner) {
+    captureToHand(target.type, owner);
+  }
+
+  // 成り判定
+  const canP  = CAN_PROMOTE.has(p.type);
+  const mustP = checkMustPromote(p.type, tr, owner);
+  const inZone = isInPromoteZone(tr, owner) || isInPromoteZone(fr, owner);
+
+  if (canP && inZone && !mustP) {
+    board[tr][tc] = {type: p.type, owner};
+    board[fr][fc] = null;
+    render();
+    askPromote(tr, tc, owner, p.type, fr, fc, pieceName, capturedName);
+    return;
+  }
+
+  const promoted = mustP;
+  board[fr][fc] = null;
+  board[tr][tc] = {type: mustP ? PROMOTE_MAP[p.type] : p.type, owner};
+
+  lastMove = {from:{row:fr,col:fc}, to:{row:tr,col:tc}, drop:false, owner, pieceName, captured:capturedName, promoted};
+  afterMove(owner);
+}
+
+function dropPiece(type, row, col, owner) {
+  board[row][col] = {type, owner};
+  const h = owner===PLAYER ? handPlayer : handAI;
+  h[type]--;
+  if (h[type]<=0) delete h[type];
+  lastMove = {from:null, to:{row,col}, drop:true, owner, pieceName:PIECE_NAME[type]||'', captured:'', promoted:false};
+  afterMove(owner);
+}
+
+function afterMove(owner) {
+  clearSelection();
+  // 勝敗確認
+  if (checkWin(owner)) {
+    endGame(owner);
+    return;
+  }
+  currentTurn = owner===PLAYER ? AI : PLAYER;
+  render();
+  if (currentTurn === AI) {
+    setTimeout(aiMove, 900 + Math.random()*400);
+  }
+}
+
+function captureToHand(type, capturerOwner) {
+  // 成り駒を元に戻す
+  const base = UNPROMOTE_MAP[type] || type;
+  const h = capturerOwner===PLAYER ? handPlayer : handAI;
+  h[base] = (h[base]||0) + 1;
+}
+
+// ========================================================
+//  成り処理
+// ========================================================
+function isInPromoteZone(row, owner) {
+  if (owner===PLAYER) return row <= 2;
+  if (owner===AI)     return row >= 6;
+  return false;
+}
+
+function checkMustPromote(type, toRow, owner) {
+  if (!MUST_PROMOTE[type]) return false;
+  // owner=PLAYERなら盤上段=0が1段目
+  const rank = owner===PLAYER ? toRow+1 : 9-toRow;
+  return MUST_PROMOTE[type].includes(rank);
+}
+
+function askPromote(row, col, owner, origType, fromRow, fromCol, pieceName, capturedName) {
+  promoCallback = (doPromote) => {
+    if (doPromote) {
+      board[row][col] = {type: PROMOTE_MAP[origType], owner};
+    }
+    lastMove = {
+      from: {row:fromRow, col:fromCol},
+      to:   {row, col},
+      drop: false, owner,
+      pieceName,
+      captured: capturedName,
+      promoted: doPromote
+    };
+    promoCallback = null;
+    afterMove(owner);
+  };
+  document.getElementById('promo-modal').classList.add('active');
+}
+
+document.getElementById('btn-promote').addEventListener('click', ()=>{
+  document.getElementById('promo-modal').classList.remove('active');
+  if (promoCallback) promoCallback(true);
+});
+document.getElementById('btn-nopromote').addEventListener('click', ()=>{
+  document.getElementById('promo-modal').classList.remove('active');
+  if (promoCallback) promoCallback(false);
+});
+
+// ========================================================
+//  合法手生成
+// ========================================================
+function getLegalMoves(row, col, owner) {
+  const p = board[row][col];
+  if (!p) return [];
+  const raw = getRawMoves(row, col, p.type, owner);
+  return raw.filter(({row:tr, col:tc})=>{
+    if (tr<0||tr>8||tc<0||tc>8) return false;
+    if (board[tr][tc]&&board[tr][tc].owner===owner) return false;
+    return true;
+  });
+}
+
+function getRawMoves(row, col, type, owner) {
+  const moves = [];
+  const d = owner===PLAYER ? -1 : 1; // 前進方向
+
+  const add = (r,c)=>{ moves.push({row:r, col:c}); };
+  const slide = (dr,dc) => {
+    let r=row+dr, c=col+dc;
+    while(r>=0&&r<=8&&c>=0&&c<=8) {
+      if (board[r][c]) {
+        if (board[r][c].owner!==owner) add(r,c);
+        break;
+      }
+      add(r,c);
+      r+=dr; c+=dc;
+    }
+  };
+
+  switch(type) {
+    case PIECE.FU: add(row+d, col); break;
+    case PIECE.KY:
+      slide(d, 0);
+      break;
+    case PIECE.KE:
+      add(row+2*d, col-1); add(row+2*d, col+1);
+      break;
+    case PIECE.GI:
+      [[d,-1],[d,0],[d,1],[-d,-1],[-d,1]].forEach(([dr,dc])=>add(row+dr,col+dc));
+      break;
+    case PIECE.KI:
+    case PIECE.TO:
+    case PIECE.NY:
+    case PIECE.NK:
+    case PIECE.NG:
+      [[d,-1],[d,0],[d,1],[0,-1],[0,1],[-d,0]].forEach(([dr,dc])=>add(row+dr,col+dc));
+      break;
+    case PIECE.KA:
+      [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([dr,dc])=>slide(dr,dc));
+      break;
+    case PIECE.HI:
+      [[-1,0],[1,0],[0,-1],[0,1]].forEach(([dr,dc])=>slide(dr,dc));
+      break;
+    case PIECE.UM:
+      [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([dr,dc])=>slide(dr,dc));
+      [[-1,0],[1,0],[0,-1],[0,1]].forEach(([dr,dc])=>add(row+dr,col+dc));
+      break;
+    case PIECE.RY:
+      [[-1,0],[1,0],[0,-1],[0,1]].forEach(([dr,dc])=>slide(dr,dc));
+      [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([dr,dc])=>add(row+dr,col+dc));
+      break;
+    case PIECE.OU:
+      for(let dr=-1;dr<=1;dr++) for(let dc=-1;dc<=1;dc++) {
+        if(dr||dc) add(row+dr,col+dc);
+      }
+      break;
+  }
+  return moves;
+}
+
+// 持ち駒を打てるマス
+function getDropCells(type, owner) {
+  const cells = [];
+  for (let r=0;r<9;r++) {
+    for (let c=0;c<9;c++) {
+      if (board[r][c]) continue;
+      if (!canDrop(type, r, c, owner)) continue;
+      cells.push({row:r, col:c});
+    }
+  }
+  return cells;
+}
+
+function canDrop(type, row, col, owner) {
+  // 行き所のない駒チェック
+  const rank = owner===PLAYER ? row+1 : 9-row;
+  if (type===PIECE.FU || type===PIECE.KY) {
+    if (rank===1) return false;
+  }
+  if (type===PIECE.KE) {
+    if (rank<=2) return false;
+  }
+  // 二歩チェック
+  if (type===PIECE.FU) {
+    for (let r=0;r<9;r++) {
+      const p = board[r][col];
+      if (p && p.owner===owner && p.type===PIECE.FU) return false;
+    }
+    // 打ち歩詰めは簡易実装では省略
+  }
+  return true;
+}
+
+// ========================================================
+//  勝敗判定
+// ========================================================
+function checkWin(owner) {
+  const enemy = owner===PLAYER ? AI : PLAYER;
+  for (let r=0;r<9;r++) {
+    for (let c=0;c<9;c++) {
+      const p = board[r][c];
+      if (p && p.owner===enemy && p.type===PIECE.OU) return false;
+    }
+  }
+  return true; // 王が見つからない = 取られた
+}
+
+function endGame(winner) {
+  gameOver = true;
+  render();
+  const title = document.getElementById('modal-title');
+  const msg   = document.getElementById('modal-msg');
+  if (winner===PLAYER) {
+    title.textContent = '勝利！';
+    msg.textContent   = 'あなたの勝ちです！おめでとうございます。';
+  } else {
+    title.textContent = '敗北…';
+    msg.textContent   = 'AIの勝ちです。次は勝てるかも？';
+  }
+  document.getElementById('modal-overlay').classList.add('active');
+}
+
+// ========================================================
+//  AI ― 駒価値ベース評価関数
+// ========================================================
+
+// 駒の基本価値（先手・後手共通。AIはこれを最大化する）
+const PIECE_VALUE = {
+  0:0,
+  1:100,   // 歩
+  2:400,   // 香
+  3:450,   // 桂
+  4:600,   // 銀
+  5:700,   // 金
+  6:900,   // 角
+  7:1000,  // 飛
+  8:20000, // 玉（取られたら終わり）
+  11:400,  // と金
+  12:500,  // 成香
+  13:550,  // 成桂
+  14:650,  // 成銀
+  16:1300, // 馬（角成）
+  17:1500, // 龍（飛成）
+};
+
+// 盤面のディープコピー
+function cloneBoard(b) {
+  return b.map(row => row.map(cell => cell ? {...cell} : null));
+}
+
+// 手を仮実行し、局面を返す（元盤面は変えない）
+function applyMove(b, hP, hA, move) {
+  const nb = cloneBoard(b);
+  const nhP = {...hP};
+  const nhA = {...hA};
+
+  if (move.drop) {
+    nb[move.tr][move.tc] = {type: move.type, owner: move.owner};
+    const h = move.owner===PLAYER ? nhP : nhA;
+    h[move.type]--;
+    if (h[move.type]<=0) delete h[move.type];
+  } else {
+    const p = nb[move.fr][move.fc];
+    const target = nb[move.tr][move.tc];
+    if (target) {
+      const base = UNPROMOTE_MAP[target.type] || target.type;
+      const h = move.owner===PLAYER ? nhP : nhA;
+      h[base] = (h[base]||0)+1;
+    }
+    nb[move.fr][move.fc] = null;
+    // 成り判定
+    const canP  = CAN_PROMOTE.has(p.type);
+    const mustP = checkMustPromoteRaw(p.type, move.tr, move.owner);
+    const inZ   = isInPromoteZone(move.tr, move.owner)||isInPromoteZone(move.fr, move.owner);
+    let ft = p.type;
+    if (canP && (mustP || (inZ && move.promote))) ft = PROMOTE_MAP[p.type];
+    nb[move.tr][move.tc] = {type: ft, owner: move.owner};
+  }
+  return {nb, nhP, nhA};
+}
+
+// 盤面評価（AIの視点。大きいほどAIに有利）
+function evaluateBoard(b, hP, hA) {
+  let score = 0;
+  // 盤上の駒
+  for (let r=0;r<9;r++) {
+    for (let c=0;c<9;c++) {
+      const p = b[r][c];
+      if (!p) continue;
+      const v = PIECE_VALUE[p.type]||0;
+      if (p.owner===AI)     score += v;
+      if (p.owner===PLAYER) score -= v;
+      // 位置ボーナス: AIの前進駒は前にいるほど加点
+      if (p.owner===AI && p.type===PIECE.FU) score += r * 4;
+      if (p.owner===AI && (p.type===PIECE.KY||p.type===PIECE.KE)) score += r * 3;
+    }
+  }
+  // 持ち駒の価値（手持ちは少し割り引く）
+  for (const [t,cnt] of Object.entries(hA)) score += (PIECE_VALUE[t]||0)*cnt*0.7;
+  for (const [t,cnt] of Object.entries(hP)) score -= (PIECE_VALUE[t]||0)*cnt*0.7;
+  return score;
+}
+
+// 王手判定: ownerが相手の王に利いているか
+function isCheckingKing(b, owner) {
+  const enemy = owner===PLAYER ? AI : PLAYER;
+  // 敵玉の位置
+  let kr=-1, kc=-1;
+  for (let r=0;r<9;r++) for (let c=0;c<9;c++) {
+    if (b[r][c]&&b[r][c].owner===enemy&&b[r][c].type===PIECE.OU) { kr=r; kc=c; }
+  }
+  if (kr<0) return false;
+  // 自分の全駒の利きに玉マスが含まれるか
+  for (let r=0;r<9;r++) for (let c=0;c<9;c++) {
+    const p = b[r][c];
+    if (!p||p.owner!==owner) continue;
+    const raw = getRawMovesOnBoard(b, r, c, p.type, owner);
+    if (raw.some(m=>m.row===kr&&m.col===kc)) return true;
+  }
+  return false;
+}
+
+// 自玉が王手を受けているか（指定盤面で）
+function isInCheck(b, owner) {
+  return isCheckingKing(b, owner===PLAYER ? AI : PLAYER);
+  // ※ 実際には「相手がownerの王に利いているか」
+}
+function isOwnKingInCheck(b, owner) {
+  const enemy = owner===PLAYER ? AI : PLAYER;
+  // 敵の利きに自玉が含まれるか
+  let kr=-1,kc=-1;
+  for(let r=0;r<9;r++) for(let c=0;c<9;c++) {
+    if(b[r][c]&&b[r][c].owner===owner&&b[r][c].type===PIECE.OU){kr=r;kc=c;}
+  }
+  if(kr<0) return false;
+  for(let r=0;r<9;r++) for(let c=0;c<9;c++) {
+    const p=b[r][c];
+    if(!p||p.owner!==enemy) continue;
+    const raw=getRawMovesOnBoard(b,r,c,p.type,enemy);
+    if(raw.some(m=>m.row===kr&&m.col===kc)) return true;
+  }
+  return false;
+}
+
+// 盤面を引数に取るバージョンの生成（cloneBoard不要な計算用）
+function getRawMovesOnBoard(b, row, col, type, owner) {
+  const moves = [];
+  const d = owner===PLAYER ? -1 : 1;
+  const add = (r,c)=>{ moves.push({row:r,col:c}); };
+  const slide = (dr,dc) => {
+    let r=row+dr, c=col+dc;
+    while(r>=0&&r<=8&&c>=0&&c<=8) {
+      if(b[r][c]){ if(b[r][c].owner!==owner) add(r,c); break; }
+      add(r,c); r+=dr; c+=dc;
+    }
+  };
+  switch(type) {
+    case PIECE.FU: add(row+d,col); break;
+    case PIECE.KY: slide(d,0); break;
+    case PIECE.KE: add(row+2*d,col-1); add(row+2*d,col+1); break;
+    case PIECE.GI: [[d,-1],[d,0],[d,1],[-d,-1],[-d,1]].forEach(([dr,dc])=>add(row+dr,col+dc)); break;
+    case PIECE.KI: case PIECE.TO: case PIECE.NY: case PIECE.NK: case PIECE.NG:
+      [[d,-1],[d,0],[d,1],[0,-1],[0,1],[-d,0]].forEach(([dr,dc])=>add(row+dr,col+dc)); break;
+    case PIECE.KA: [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([dr,dc])=>slide(dr,dc)); break;
+    case PIECE.HI: [[-1,0],[1,0],[0,-1],[0,1]].forEach(([dr,dc])=>slide(dr,dc)); break;
+    case PIECE.UM:
+      [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([dr,dc])=>slide(dr,dc));
+      [[-1,0],[1,0],[0,-1],[0,1]].forEach(([dr,dc])=>add(row+dr,col+dc)); break;
+    case PIECE.RY:
+      [[-1,0],[1,0],[0,-1],[0,1]].forEach(([dr,dc])=>slide(dr,dc));
+      [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([dr,dc])=>add(row+dr,col+dc)); break;
+    case PIECE.OU:
+      for(let dr=-1;dr<=1;dr++) for(let dc=-1;dc<=1;dc++){if(dr||dc)add(row+dr,col+dc);}
+      break;
+  }
+  return moves;
+}
+
+function checkMustPromoteRaw(type, toRow, owner) {
+  if (!MUST_PROMOTE[type]) return false;
+  const rank = owner===PLAYER ? toRow+1 : 9-toRow;
+  return MUST_PROMOTE[type].includes(rank);
+}
+
+// 全合法手を列挙（自殺手除外、promote候補も生成）
+function getAllLegalMoves(owner) {
+  const moves = [];
+  // 盤上の駒
+  for (let r=0;r<9;r++) {
+    for (let c=0;c<9;c++) {
+      const p = board[r][c];
+      if (!p||p.owner!==owner) continue;
+      const dests = getLegalMoves(r,c,owner);
+      dests.forEach(({row:tr,col:tc})=>{
+        const canP  = CAN_PROMOTE.has(p.type);
+        const mustP = checkMustPromoteRaw(p.type, tr, owner);
+        const inZ   = isInPromoteZone(tr,owner)||isInPromoteZone(r,owner);
+        // 成る手・成らない手を両方生成（mustPなら強制成りのみ）
+        if (canP && inZ) {
+          moves.push({fr:r,fc:c,tr,tc,drop:false,promote:true,owner});
+          if (!mustP) moves.push({fr:r,fc:c,tr,tc,drop:false,promote:false,owner});
+        } else {
+          moves.push({fr:r,fc:c,tr,tc,drop:false,promote:false,owner});
+        }
+      });
+    }
+  }
+  // 持ち駒
+  const hand = owner===AI ? handAI : handPlayer;
+  for (const [typeStr,cnt] of Object.entries(hand)) {
+    if (cnt<=0) continue;
+    const type = parseInt(typeStr);
+    getDropCells(type,owner).forEach(({row:tr,col:tc})=>{
+      moves.push({type,tr,tc,drop:true,owner});
+    });
+  }
+  // 自殺手（指後に自玉が王手されてしまう手）を除外
+  return moves.filter(m=>{
+    const {nb} = applyMove(board, handPlayer, handAI, m);
+    return !isOwnKingInCheck(nb, owner);
+  });
+}
+
+// 1手読み評価でベスト手を選択
+function aiMove() {
+  if (gameOver) return;
+  const moves = getAllLegalMoves(AI);
+  if (moves.length===0) { endGame(PLAYER); return; }
+
+  // 各手を評価
+  let bestScore = -Infinity;
+  let bestMoves = [];
+
+  for (const m of moves) {
+    const {nb, nhP, nhA} = applyMove(board, handPlayer, handAI, m);
+    let score = evaluateBoard(nb, nhP, nhA);
+
+    // 王手ボーナス
+    if (isCheckingKing(nb, AI)) score += 200;
+
+    // 同スコアなら候補リストに追加、より良い手なら更新
+    if (score > bestScore) {
+      bestScore = score;
+      bestMoves = [m];
+    } else if (score === bestScore) {
+      bestMoves.push(m);
+    }
+  }
+
+  // 同評価の手からランダム選択（多様性を確保）
+  const m = bestMoves[Math.floor(Math.random()*bestMoves.length)];
+  executeAiMove(m);
+}
+
+function executeAiMove(m) {
+  if (m.drop) {
+    dropPiece(m.type, m.tr, m.tc, AI);
+  } else {
+    const p = board[m.fr][m.fc];
+    const pieceName = PIECE_NAME[p.type]||'';
+    const target = board[m.tr][m.tc];
+    const capturedName = target ? (PIECE_NAME[UNPROMOTE_MAP[target.type]||target.type]||'') : '';
+    if (target && target.owner===PLAYER) captureToHand(target.type, AI);
+
+    board[m.fr][m.fc] = null;
+    const canP  = CAN_PROMOTE.has(p.type);
+    const mustP = checkMustPromoteRaw(p.type, m.tr, AI);
+    const inZ   = isInPromoteZone(m.tr, AI)||isInPromoteZone(m.fr, AI);
+    let ft = p.type;
+    const promoted = canP && (mustP || (inZ && m.promote));
+    if (promoted) ft = PROMOTE_MAP[p.type];
+    board[m.tr][m.tc] = {type: ft, owner: AI};
+
+    lastMove = {from:{row:m.fr,col:m.fc}, to:{row:m.tr,col:m.tc}, drop:false, owner:AI, pieceName, captured:capturedName, promoted};
+    afterMove(AI);
+  }
+}
+
+// ========================================================
+//  ボタン
+// ========================================================
+function resetGame() {
+  document.getElementById('modal-overlay').classList.remove('active');
+  document.getElementById('promo-modal').classList.remove('active');
+  initBoard();
+  render();
+}
+
+document.getElementById('btn-reset').addEventListener('click', resetGame);
+document.getElementById('modal-reset').addEventListener('click', resetGame);
+document.getElementById('btn-resign').addEventListener('click', ()=>{
+  if (gameOver) return;
+  endGame(AI);
+});
+
+// ========================================================
+//  起動
+// ========================================================
+initLabels();
+initBoard();
+render();
+</script>
+</body>
+</html>
